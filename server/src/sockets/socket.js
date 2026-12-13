@@ -1,16 +1,31 @@
-﻿const { Server } = require("socket.io");
+const { Server } = require("socket.io");
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const User = require("../models/User");
 const Booking = require("../models/Booking");
 const Queue = require("../models/Queue");
 const Business = require("../models/Business");
+const BusinessMember = require("../models/BusinessMember");
 
 let io;
 
 const initializeSocket = (httpServer) => {
   io = new Server(httpServer, {
     cors: {
-      origin: [process.env.CLIENT_URL, "http://localhost:5173", "http://localhost:5174"].filter(Boolean),
+      origin: (origin, callback) => {
+        const allowedOrigins = [
+          process.env.CLIENT_URL,
+          ...(process.env.NODE_ENV !== "production"
+            ? ["http://localhost:5173", "http://localhost:5174"]
+            : [])
+        ].filter(Boolean);
+
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+
+        return callback(new Error("Origin not allowed by CORS"));
+      },
       methods: ["GET", "POST"]
     }
   });
@@ -43,7 +58,7 @@ const initializeSocket = (httpServer) => {
     socket.on("queue:join", async (queueId, callback) => {
       try {
         if (typeof queueId !== "string" ||
-            !require("mongoose").isValidObjectId(queueId)) {
+            !mongoose.isValidObjectId(queueId)) {
           return callback?.({
             success: false,
             message: "Invalid queue ID"
@@ -62,6 +77,18 @@ const initializeSocket = (httpServer) => {
           });
         }
 
+        const business = await Business.findOne({
+          _id: queue.business,
+          isActive: true
+        }).select("_id owner");
+
+        if (!business) {
+          return callback?.({
+            success: false,
+            message: "Queue not found or inactive"
+          });
+        }
+
         let authorized = false;
 
         if (socket.user.role === "customer") {
@@ -72,9 +99,12 @@ const initializeSocket = (httpServer) => {
 
           authorized = Boolean(booking);
         } else if (socket.user.role === "business_owner") {
-          authorized = Boolean(await Business.exists({
-            _id: queue.business,
-            owner: socket.user._id,
+          authorized = business.owner.equals(socket.user._id);
+        } else if (socket.user.role === "staff") {
+          authorized = Boolean(await BusinessMember.exists({
+            business: business._id,
+            user: socket.user._id,
+            role: "staff",
             isActive: true
           }));
         }
@@ -104,19 +134,29 @@ const initializeSocket = (httpServer) => {
     });
 
     socket.on("queue:leave", async (queueId, callback) => {
-      if (typeof queueId !== "string") {
+      if (typeof queueId !== "string" ||
+          !mongoose.isValidObjectId(queueId)) {
         return callback?.({
           success: false,
           message: "Invalid queue ID"
         });
       }
 
-      await socket.leave(`queue:${queueId}`);
+      try {
+        await socket.leave(`queue:${new mongoose.Types.ObjectId(queueId)}`);
 
-      return callback?.({
-        success: true,
-        message: "Left queue updates"
-      });
+        return callback?.({
+          success: true,
+          message: "Left queue updates"
+        });
+      } catch (error) {
+        console.error("Socket queue leave error:", error);
+
+        return callback?.({
+          success: false,
+          message: "Unable to leave queue"
+        });
+      }
     });
 
     socket.on("disconnect", () => {

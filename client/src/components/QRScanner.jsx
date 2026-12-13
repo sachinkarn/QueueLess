@@ -2,32 +2,45 @@
 import { Html5Qrcode } from "html5-qrcode";
 
 export default function QRScanner({ onScan, disabled = false }) {
-  const scannerRef = useRef(null);
   const processingRef = useRef(false);
+  const onScanRef = useRef(onScan);
+  const lifecycleRef = useRef(Promise.resolve());
+
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let active = true;
+    onScanRef.current = onScan;
+  }, [onScan]);
 
-    const scanner = new Html5Qrcode("queueless-qr-reader");
-    scannerRef.current = scanner;
+  useEffect(() => {
+    let active = true;
+    let scanner = null;
+    let startPromise = null;
 
     const startScanner = async () => {
       try {
-        await scanner.start(
+        await lifecycleRef.current;
+
+        if (!active) return;
+
+        scanner = new Html5Qrcode("queueless-qr-reader");
+
+        startPromise = scanner.start(
           { facingMode: "environment" },
           {
             fps: 10,
             qrbox: { width: 230, height: 230 }
           },
           async (decodedText) => {
-            if (processingRef.current || disabled) return;
+            if (!active || processingRef.current || disabled) return;
 
             processingRef.current = true;
 
             try {
-              await onScan(decodedText);
+              await onScanRef.current(decodedText);
+            } catch (err) {
+              console.error("QR scan submission failed:", err);
             } finally {
               processingRef.current = false;
             }
@@ -35,34 +48,67 @@ export default function QRScanner({ onScan, disabled = false }) {
           () => {}
         );
 
-        if (active) setRunning(true);
+        await startPromise;
+
+        if (active) {
+          setRunning(true);
+          setError("");
+        }
       } catch (err) {
         if (active) {
-          setError("Camera unavailable. Please allow camera access and try again.");
+          setRunning(false);
+          setError(
+            "Camera unavailable. Please allow camera access and try again."
+          );
+          console.error("QR scanner startup failed:", err);
         }
       }
     };
 
-    if (!disabled) startScanner();
+    if (!disabled) {
+      void startScanner();
+    }
 
     return () => {
       active = false;
 
-      if (scanner.isScanning) {
-        scanner.stop()
-          .then(() => scanner.clear())
-          .catch(() => {});
-      } else {
-        scanner.clear().catch(() => {});
-      }
+      lifecycleRef.current = (async () => {
+        try {
+          if (startPromise) {
+            await startPromise;
+          }
+        } catch {
+          // Camera startup may have failed.
+        }
+
+        if (!scanner) return;
+
+        try {
+          if (scanner.isScanning) {
+            await scanner.stop();
+          }
+        } catch {
+          // Camera may already be stopped.
+        }
+
+        try {
+          await Promise.resolve(scanner.clear());
+        } catch {
+          // Ignore cleanup errors.
+        }
+      })();
     };
-  }, [onScan, disabled]);
+  }, [disabled]);
 
   return (
     <div className="qr-scanner">
       <div id="queueless-qr-reader" />
 
-      {running && <p className="scanner-status">Camera is active. Scan a customer QR code.</p>}
+      {running && (
+        <p className="scanner-status">
+          Camera is active. Scan a customer QR code.
+        </p>
+      )}
 
       {error && <p className="scanner-error">{error}</p>}
     </div>

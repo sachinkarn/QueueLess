@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Service = require("../models/Service");
 const Business = require("../models/Business");
 
@@ -10,6 +11,13 @@ const createService = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Business ID, name, price and duration are required"
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(businessId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid business ID"
       });
     }
 
@@ -26,6 +34,7 @@ const createService = async (req, res) => {
         message: "Duration must be a positive whole number of minutes"
       });
     }
+
 
     const business = await Business.findOne({
       _id: businessId,
@@ -71,6 +80,14 @@ const createService = async (req, res) => {
 // Publicly list active services for a business
 const getBusinessServices = async (req, res) => {
   try {
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.businessId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid business ID"
+      });
+    }
+
     const business = await Business.findOne({
       _id: req.params.businessId,
       isActive: true

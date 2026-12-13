@@ -1,4 +1,4 @@
-﻿const mongoose = require("mongoose");
+const mongoose = require("mongoose");
 const QRCode = require("qrcode");
 
 const {
@@ -62,9 +62,33 @@ const createBooking = async (req, res) => {
   } catch (error) {
     console.error("Create booking error:", error.message);
 
-    return res.status(500).json({
+    let statusCode = 500;
+    let message = "Failed to create booking";
+
+    if (
+      error.message === "Business not found or inactive" ||
+      error.message === "Service not found or inactive for this business"
+    ) {
+      statusCode = 404;
+      message = error.message;
+    } else if (
+      error.message === "Queue is unavailable" ||
+      error.message === "Unable to allocate queue token" ||
+      error.message === "Customer already has an active booking for this queue"
+    ) {
+      statusCode = 409;
+      message = error.message;
+    } else if (error.name === "ValidationError") {
+      statusCode = 400;
+      message = "Invalid booking data";
+    } else if (error.code === 11000) {
+      statusCode = 409;
+      message = "Duplicate booking data";
+    }
+
+    return res.status(statusCode).json({
       success: false,
-      message: error.message || "Failed to create booking"
+      message
     });
   }
 };

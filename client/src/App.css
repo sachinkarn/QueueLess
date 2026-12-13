@@ -1123,6 +1123,167 @@
   box-shadow: 0 5px 20px rgba(30, 30, 70, 0.035);
 }
 
+.queue-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.queue-section-heading h3 {
+  margin: 6px 0 0;
+}
+
+.queue-section-heading .business-secondary-button {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.queue-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.queue-summary-card {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 18px;
+  border: 1px solid #e9e9f1;
+  border-radius: 12px;
+  background: #f8f8fc;
+}
+
+.queue-summary-card svg {
+  grid-row: 1;
+  color: #6254dc;
+}
+
+.queue-summary-card span {
+  color: #77778c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.queue-summary-card strong {
+  grid-column: 2;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.queue-service-card {
+  margin-top: 18px;
+  padding: 20px;
+  border: 1px solid #e9e9f1;
+  border-radius: 13px;
+  background: #ffffff;
+}
+
+.queue-service-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.queue-service-heading h4,
+.queue-active-customer h4,
+.queue-waiting-list h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.queue-service-heading p {
+  margin: 0;
+  color: #77778c;
+  font-size: 13px;
+}
+
+.queue-waiting-badge {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #efedff;
+  color: #5548c7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.queue-active-customer,
+.queue-waiting-list {
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid #e9e9f1;
+  border-radius: 11px;
+  background: #f8f8fc;
+}
+
+.queue-active-customer p,
+.queue-waiting-list > p {
+  margin: 0;
+  color: #77778c;
+  font-size: 13px;
+}
+
+.queue-waiting-list .queue-customer-row + .queue-customer-row {
+  margin-top: 9px;
+}
+
+.queue-customer-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e5e5ee;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+.queue-token {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.queue-customer-name {
+  min-width: 0;
+  color: #55556b;
+  overflow-wrap: anywhere;
+}
+
+.queue-status {
+  justify-self: start;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #eeeeF5;
+  color: #44445b;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.queue-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.queue-actions .business-primary-button {
+  min-width: 160px;
+}
+
+.queue-auto-refresh-note {
+  margin: 18px 0 0;
+  color: #85859a;
+  font-size: 12px;
+  text-align: right;
+}
+
 .business-panel > label {
   display: block;
   font-size: 13px;
@@ -1155,6 +1316,20 @@
 .scanner-heading {
   align-items: flex-start;
   margin-bottom: 22px;
+}
+
+.checkin-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.checkin-panel .scanner-heading {
+  margin-bottom: 20px;
+}
+
+.checkin-panel > .business-primary-button,
+.manual-checkin-form button {
+  min-height: 46px;
 }
 
 .scanner-heading h3,
@@ -1306,6 +1481,66 @@
 
   .business-panel {
     padding: 19px;
+  }
+
+  .queue-section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .queue-section-heading .business-secondary-button {
+    width: 100%;
+  }
+
+  .queue-summary-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .queue-service-card {
+    padding: 15px;
+  }
+
+  .queue-active-customer,
+  .queue-waiting-list {
+    padding: 12px;
+  }
+
+  .queue-customer-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "token status"
+      "name status";
+    gap: 6px 12px;
+  }
+
+  .queue-token {
+    grid-area: token;
+  }
+
+  .queue-customer-name {
+    grid-area: name;
+  }
+
+  .queue-status {
+    grid-area: status;
+    justify-self: end;
+  }
+
+  .queue-actions {
+    justify-content: stretch;
+  }
+
+  .queue-actions .business-primary-button {
+    width: 100%;
+  }
+
+  .queue-auto-refresh-note {
+    text-align: left;
+  }
+
+  .checkin-panel > .business-primary-button {
+    width: 100%;
   }
 
   .manual-checkin-form {

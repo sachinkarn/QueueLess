@@ -1,4 +1,4 @@
-﻿const crypto = require("crypto");
+const crypto = require("crypto");
 
 const Booking = require("../models/Booking");
 const Business = require("../models/Business");
@@ -10,6 +10,15 @@ const checkInStaffBooking = async ({
   businessId,
   user
 }) => {
+  const business = await Business.findOne({
+    _id: businessId,
+    isActive: true
+  }).select("_id owner");
+
+  if (!business) {
+    throw new Error("Business not found or inactive");
+  }
+
   if (user.role === "staff") {
     const membership = await BusinessMember.findOne({
       business: businessId,
@@ -22,13 +31,7 @@ const checkInStaffBooking = async ({
       throw new Error("You are not authorized for this business");
     }
   } else if (user.role === "business_owner") {
-    const business = await Business.findOne({
-      _id: businessId,
-      owner: user._id,
-      isActive: true
-    });
-
-    if (!business) {
+    if (!business.owner.equals(user._id)) {
       throw new Error("You are not authorized for this business");
     }
   } else {
@@ -54,7 +57,7 @@ const checkInStaffBooking = async ({
       }
     },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true
     }
   );
