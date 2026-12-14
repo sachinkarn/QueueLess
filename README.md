@@ -188,17 +188,19 @@ npm run build
 
 ## AI-Assisted Development — Code0
 
-The assessment requested use of the Code0 VS Code extension. The repository contains a Code0 task record at `.code0/tasks/6b1de10ad7eb80308e123ad9.md`.
+The project includes a Code0 task record at `.code0/tasks/6b1de10ad7eb80308e123ad9.md`.
 
-### Recorded Code0 activity
-**Task: Staff Socket.IO queue-room authorization**
+### Recorded Code0 task: Staff Socket.IO queue-room authorization
 
-- Code0 was used to plan a safe way for assigned staff members to join authorized Socket.IO queue rooms.
-- The recorded task marks server room authorization and staff-dashboard subscription as completed.
-- The recorded plan's final verification checkbox was not marked complete in that task record.
-- Separate Socket.IO integration checks were subsequently reported during project development.
+**Goal:** Analyze and plan a safe way for authorized QueueLess staff members to join their assigned Socket.IO queue rooms while preserving customer and owner authorization and keeping polling as a fallback.
 
-This is the Code0 activity currently documented in the repository. Add other Code0 activities only when supported by your actual Code0 task history, and describe what you personally inspected or tested. Do not attribute work performed with other AI tools to Code0.
+The committed Code0 task record tracks these activities:
+
+- **Server-side authorization:** the task record marks implementation of Socket.IO room authorization as completed.
+- **Staff dashboard integration:** the task record marks staff-dashboard subscription to queue updates as completed.
+- **Verification:** the task record leaves the final authorization and realtime verification checkbox open.
+
+The task record is the verifiable Code0 evidence currently committed in this repository. I have not represented work from other AI assistants or tools as Code0 activity. The application and its workflows should be independently exercised before relying on them in a live deployment.
 
 ## Known Limitations and Verification Notes
 
