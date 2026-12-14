@@ -73,12 +73,20 @@ async function main() {
       role: "customer"
     });
 
+    const secondOwner = await User.create({
+      name: "Second Edge Owner",
+      email: "edge-second-owner@example.test",
+      password: "TemporaryTestPassword123!",
+      role: "business_owner"
+    });
+
     const token = (user) =>
       jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "10m" });
 
     const ownerToken = token(owner);
     const customerToken = token(customer);
     const strangerToken = token(stranger);
+    const secondOwnerToken = token(secondOwner);
 
     const business = await Business.create({
       name: "Temporary Edge Test Clinic",
@@ -134,6 +142,86 @@ async function main() {
     };
 
     let result;
+
+    result = await request("/businesses", {
+      method: "POST",
+      token: customerToken,
+      body: {
+        name: "Unauthorized Business",
+        category: "restaurant",
+        address: "Temporary Test Address",
+        city: "Test City",
+        phone: "9000000002"
+      }
+    });
+    check("Customer cannot create a business", result.status === 403, `HTTP ${result.status}`);
+
+    result = await request("/businesses", {
+      method: "POST",
+      token: ownerToken,
+      body: {
+        name: "Temporary Test Restaurant",
+        category: "restaurant",
+        address: "Temporary Test Address",
+        city: "Test City",
+        phone: "9000000002",
+        description: "Temporary restaurant description"
+      }
+    });
+    check(
+      "Owner can create a restaurant business",
+      result.status === 201 && result.data.business?.category === "restaurant" && String(result.data.business?.owner) === String(owner._id),
+      `HTTP ${result.status}`
+    );
+
+    result = await request("/services", {
+      method: "POST",
+      token: customerToken,
+      body: { businessId: business._id, name: "Unauthorized Service", price: 100, duration: 15 }
+    });
+    check("Customer cannot create a service", result.status === 403, `HTTP ${result.status}`);
+
+    result = await request("/services/my", { token: ownerToken });
+    check(
+      "Owner can list services across owned businesses",
+      result.status === 200 && result.data.services?.some((item) => String(item._id) === String(service._id)),
+      `HTTP ${result.status}`
+    );
+
+    result = await request(`/services/${service._id}/active`, {
+      method: "PATCH",
+      token: customerToken,
+      body: { isActive: false }
+    });
+    check("Customer cannot change service status", result.status === 403, `HTTP ${result.status}`);
+
+    result = await request("/services/not-a-valid-id/active", {
+      method: "PATCH",
+      token: ownerToken,
+      body: { isActive: false }
+    });
+    check("Invalid service status ID rejected", result.status === 400, `HTTP ${result.status}`);
+
+    result = await request(`/services/${service._id}/active`, {
+      method: "PATCH",
+      token: secondOwnerToken,
+      body: { isActive: false }
+    });
+    check("Other owner cannot change service status", result.status === 404, `HTTP ${result.status}`);
+
+    result = await request(`/services/${service._id}/active`, {
+      method: "PATCH",
+      token: ownerToken,
+      body: { isActive: false }
+    });
+    check("Owning business owner can deactivate service", result.status === 200 && result.data.service?.isActive === false, `HTTP ${result.status}`);
+
+    result = await request(`/services/${service._id}/active`, {
+      method: "PATCH",
+      token: ownerToken,
+      body: { isActive: true }
+    });
+    check("Owning business owner can reactivate service", result.status === 200 && result.data.service?.isActive === true, `HTTP ${result.status}`);
 
     result = await request("/queue/book", {
       method: "POST",
@@ -208,7 +296,7 @@ async function main() {
     });
     check("Complete without active customer rejected", result.status === 409, `HTTP ${result.status}`);
 
-    console.log("\n--- Test 13 Summary ---");
+    console.log("\n--- Edge Case Summary ---");
     console.log(`Passed: ${passed}`);
     console.log(`Failed: ${failed}`);
   } finally {

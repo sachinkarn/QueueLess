@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const Booking = require("../models/Booking");
 const Business = require("../models/Business");
 const BusinessMember = require("../models/BusinessMember");
-const { getIO } = require("../sockets/socket");
+const publishQueueUpdate = require("../utils/publishQueueUpdate");
 
 const checkInStaffBooking = async ({
   checkInToken,
@@ -66,22 +66,7 @@ const checkInStaffBooking = async ({
     throw new Error("Invalid QR code, wrong business, or ticket already checked in");
   }
 
-  try {
-    getIO().to(`queue:${booking.queue}`).emit("queue:updated", {
-      queueId: String(booking.queue),
-      booking: {
-        id: String(booking._id),
-        tokenNumber: booking.tokenNumber,
-        status: booking.status,
-        calledAt: booking.calledAt,
-        startedAt: booking.startedAt,
-        completedAt: booking.completedAt
-      },
-      updatedAt: new Date()
-    });
-  } catch (error) {
-    console.error("Staff check-in broadcast failed:", error.message);
-  }
+  publishQueueUpdate(booking.queue);
 
   return booking;
 };

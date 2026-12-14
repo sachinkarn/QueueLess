@@ -94,7 +94,8 @@ const initializeSocket = (httpServer) => {
         if (socket.user.role === "customer") {
           const booking = await Booking.exists({
             queue: queue._id,
-            customer: socket.user._id
+            customer: socket.user._id,
+            status: { $in: ["BOOKED", "WAITING", "CALLED", "SERVING"] }
           });
 
           authorized = Boolean(booking);

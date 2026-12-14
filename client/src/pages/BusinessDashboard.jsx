@@ -6,6 +6,7 @@ import {
 import { io } from "socket.io-client";
 import { useAuth } from "../context/authContextValue";
 import api from "../lib/api";
+import BusinessManagement from "../components/BusinessManagement";
 import { lazy, Suspense } from "react";
 
 const QRScanner = lazy(() => import("../components/QRScanner"));
@@ -25,10 +26,12 @@ export default function BusinessDashboard() {
   const [overview, setOverview] = useState(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [queueActionLoading, setQueueActionLoading] = useState(false);
+  const [dashboardView, setDashboardView] = useState("queue");
   const desiredQueueIdsRef = useRef(new Set());
   const syncQueueRoomsRef = useRef(null);
 
   const isOwner = user?.role === "business_owner";
+  const canManageQueue = ["business_owner", "staff"].includes(user?.role);
 
   useEffect(() => {
     const loadBusinesses = async () => {
@@ -225,8 +228,20 @@ export default function BusinessDashboard() {
     await handleCheckIn(manualToken.trim());
   };
 
+  const handleBusinessCreated = (business) => {
+    setBusinesses((current) => [
+      business,
+      ...current.filter((item) => item._id !== business._id)
+    ]);
+    setSelectedBusiness(business._id);
+    setOverview(null);
+    setOverviewLoading(true);
+    setResult(null);
+    setError("");
+  };
+
   const handleQueueAction = async (queueId, action) => {
-    if (!isOwner || queueActionLoading) return;
+    if (!canManageQueue || queueActionLoading) return;
 
     const messages = {
       "call-next": "Call next customer",
@@ -282,11 +297,35 @@ export default function BusinessDashboard() {
         <section className="business-welcome">
           <div>
             <span className="business-eyebrow">BUSINESS WORKSPACE</span>
-            <h2>Queue Management</h2>
-            <p>Monitor waiting customers and manage customer arrivals.</p>
+            <h2>{dashboardView === "management" ? "Business onboarding & services" : "Queue Management"}</h2>
+            <p>
+              {dashboardView === "management"
+                ? "Manage your business profile and service catalog."
+                : "Monitor waiting customers and manage customer arrivals."}
+            </p>
           </div>
-          <div className="business-role">
-            {isOwner ? "Owner Workspace" : "Staff Workspace"}
+          <div className="business-welcome-actions">
+            {isOwner && (
+              <nav className="business-dashboard-tabs" aria-label="Business workspace">
+                <button
+                  type="button"
+                  className={dashboardView === "queue" ? "selected" : ""}
+                  onClick={() => setDashboardView("queue")}
+                >
+                  Queue management
+                </button>
+                <button
+                  type="button"
+                  className={dashboardView === "management" ? "selected" : ""}
+                  onClick={() => setDashboardView("management")}
+                >
+                  Business & services
+                </button>
+              </nav>
+            )}
+            <div className="business-role">
+              {isOwner ? "Owner Workspace" : "Staff Workspace"}
+            </div>
           </div>
         </section>
 
@@ -297,7 +336,14 @@ export default function BusinessDashboard() {
           </div>
         )}
 
-        {businesses.length === 0 ? (
+        {isOwner && dashboardView === "management" ? (
+          <BusinessManagement
+            businesses={businesses}
+            selectedBusiness={selectedBusiness}
+            onBusinessSelect={setSelectedBusiness}
+            onBusinessCreated={handleBusinessCreated}
+          />
+        ) : businesses.length === 0 ? (
           <section className="business-panel">
             <Building2 size={35} />
             <h3>No business assigned</h3>
@@ -306,6 +352,15 @@ export default function BusinessDashboard() {
                 ? "Ask your business owner to assign you to a business."
                 : "Create a business before managing its queue."}
             </p>
+            {isOwner && (
+              <button
+                className="business-primary-button"
+                type="button"
+                onClick={() => setDashboardView("management")}
+              >
+                <Building2 size={17} /> Create business
+              </button>
+            )}
           </section>
         ) : (
           <>
@@ -438,7 +493,7 @@ export default function BusinessDashboard() {
                           )}
                         </div>
 
-                        {isOwner && (
+                        {canManageQueue && (
                           <div className="queue-actions">
                             {!queue.activeBooking ? (
                               <button

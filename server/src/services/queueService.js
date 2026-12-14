@@ -5,6 +5,7 @@ const Queue = require("../models/Queue");
 const Booking = require("../models/Booking");
 const Business = require("../models/Business");
 const Service = require("../models/Service");
+const publishQueueUpdate = require("../utils/publishQueueUpdate");
 
 const getQueueDate = () => {
   return new Intl.DateTimeFormat("en-CA", {
@@ -195,8 +196,46 @@ const checkInQueueBooking = async ({ checkInToken, customerId }) => {
   return booking;
 };
 
+const cancelQueueBooking = async ({ bookingId, customerId }) => {
+  const booking = await Booking.findOneAndUpdate(
+    {
+      _id: bookingId,
+      customer: customerId,
+      status: { $in: ["BOOKED", "WAITING"] }
+    },
+    {
+      $set: { status: "CANCELLED" }
+    },
+    {
+      returnDocument: "after",
+      runValidators: true
+    }
+  );
+
+  if (!booking) {
+    const existingBooking = await Booking.findOne({
+      _id: bookingId,
+      customer: customerId
+    }).select("status");
+
+    const error = new Error(
+      !existingBooking
+        ? "Booking not found"
+        : existingBooking.status === "COMPLETED"
+          ? "Completed bookings cannot be cancelled"
+          : `Booking cannot be cancelled while ${existingBooking.status}`
+    );
+    error.statusCode = existingBooking ? 409 : 404;
+    throw error;
+  }
+
+  publishQueueUpdate(booking.queue);
+  return booking;
+};
+
 module.exports = {
   createQueueBooking,
   checkInQueueBooking,
+  cancelQueueBooking,
   getQueueDate
 };

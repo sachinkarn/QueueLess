@@ -3,26 +3,7 @@ const Queue = require("../models/Queue");
 const Booking = require("../models/Booking");
 const Business = require("../models/Business");
 const BusinessMember = require("../models/BusinessMember");
-const { getIO } = require("../sockets/socket");
-
-const publishQueueUpdate = (queueId, booking) => {
-  try {
-    getIO().to(`queue:${queueId}`).emit("queue:updated", {
-      queueId: String(queueId),
-      booking: {
-        id: String(booking._id),
-        tokenNumber: booking.tokenNumber,
-        status: booking.status,
-        calledAt: booking.calledAt,
-        startedAt: booking.startedAt,
-        completedAt: booking.completedAt
-      },
-      updatedAt: new Date()
-    });
-  } catch (error) {
-    console.error("Queue update broadcast failed:", error.message);
-  }
-};
+const publishQueueUpdate = require("../utils/publishQueueUpdate");
 
 const verifyQueueAccess = async ({ queueId, user, session }) => {
   const queue = await Queue.findOne({
@@ -136,7 +117,7 @@ const callNextCustomer = async ({ queueId, user }) => {
       }
     });
 
-    publishQueueUpdate(queueId, calledBooking);
+    publishQueueUpdate(queueId);
     return calledBooking;
   } finally {
     await session.endSession();
@@ -183,7 +164,7 @@ const startServingCustomer = async ({ queueId, user }) => {
       }
     });
 
-    publishQueueUpdate(queueId, servingBooking);
+    publishQueueUpdate(queueId);
     return servingBooking;
   } finally {
     await session.endSession();
@@ -248,7 +229,7 @@ const completeServingCustomer = async ({ queueId, user }) => {
       }
     });
 
-    publishQueueUpdate(queueId, completedBooking);
+    publishQueueUpdate(queueId);
     return completedBooking;
   } finally {
     await session.endSession();

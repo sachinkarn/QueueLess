@@ -30,7 +30,7 @@ router.get(
 router.post(
   "/",
   protect,
-  requireRole("business_owner", "admin"),
+  requireRole("business_owner"),
   createBusiness
 );
 

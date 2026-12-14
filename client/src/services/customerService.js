@@ -31,3 +31,8 @@ export const getBookingStatus = async (bookingId) => {
   const response = await api.get(`/queue/${bookingId}/status`);
   return response.data;
 };
+
+export const cancelBooking = async (bookingId) => {
+  const response = await api.post(`/queue/${bookingId}/cancel`);
+  return response.data;
+};

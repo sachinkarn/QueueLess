@@ -1,11 +1,12 @@
 import {
   LayoutDashboard, Search, Ticket, Clock, Settings,
-  LogOut, Menu, X
+  LogOut, Menu, X, Radio
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { io } from "socket.io-client";
 import { useAuth } from "../context/authContextValue";
 import BusinessDiscovery from "../components/BusinessDiscovery";
-import { createBooking, getBookingStatus } from "../services/customerService";
+import { cancelBooking, createBooking, getBookingStatus } from "../services/customerService";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, id: "overview" },
@@ -42,6 +43,16 @@ export default function CustomerDashboard() {
   const [bookingStatus, setBookingStatus] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState("");
+  const [cancellationLoading, setCancellationLoading] = useState(false);
+  const [cancellationError, setCancellationError] = useState("");
+  const [cancellationNotice, setCancellationNotice] = useState("");
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [realtimeMessage, setRealtimeMessage] = useState("");
+  const statusRequestRef = useRef(false);
+  const statusRefreshPendingRef = useRef(false);
+  const refreshBookingStatusRef = useRef(null);
+  const initialStatusRequestRef = useRef("");
+  const customerSocketRef = useRef(null);
 
 
   useEffect(() => {
@@ -60,13 +71,6 @@ export default function CustomerDashboard() {
       setBookingError("");
 
       const customerId = user?.id || user?._id;
-      if (customerId) {
-        sessionStorage.removeItem(`queueless_booking_${customerId}`);
-      }
-
-      setBookingResult(null);
-      setBookingStatus(null);
-      setStatusError("");
 
       const result = await createBooking(
         business._id || business.id,
@@ -80,6 +84,10 @@ export default function CustomerDashboard() {
         );
       }
 
+      setBookingStatus(null);
+      setStatusError("");
+      setCancellationError("");
+      setCancellationNotice("");
       setBookingResult(result);
       setActiveTab("bookings");
     } catch (error) {
@@ -91,10 +99,15 @@ export default function CustomerDashboard() {
     }
   };
 
-  const refreshBookingStatus = async () => {
+  const refreshBookingStatus = useCallback(async () => {
     const bookingId = bookingResult?.booking?.id || bookingResult?.booking?._id;
 
-    if (!bookingId || statusLoading) return;
+    if (!bookingId) return;
+    if (statusRequestRef.current) {
+      statusRefreshPendingRef.current = true;
+      return;
+    }
+    statusRequestRef.current = true;
 
     try {
       setStatusLoading(true);
@@ -102,12 +115,144 @@ export default function CustomerDashboard() {
 
       const result = await getBookingStatus(bookingId);
       setBookingStatus(result);
+      if (["CANCELLED", "COMPLETED", "SKIPPED", "NO_SHOW"].includes(result.booking?.status)) {
+        setBookingResult((current) => current && current.booking?.status !== result.booking.status
+          ? {
+              ...current,
+              booking: { ...current.booking, status: result.booking.status }
+            }
+          : current);
+        const queueId = bookingResult?.queue?.id || bookingResult?.queue?._id;
+        if (queueId) customerSocketRef.current?.emit("queue:leave", String(queueId));
+      }
     } catch (error) {
       setStatusError(
         error.response?.data?.message || "Unable to refresh booking status."
       );
     } finally {
+      statusRequestRef.current = false;
       setStatusLoading(false);
+      if (statusRefreshPendingRef.current) {
+        statusRefreshPendingRef.current = false;
+        Promise.resolve().then(() => refreshBookingStatusRef.current?.());
+      }
+    }
+  }, [bookingResult]);
+
+  useEffect(() => {
+    refreshBookingStatusRef.current = refreshBookingStatus;
+  }, [refreshBookingStatus]);
+
+  const bookingId = bookingResult?.booking?.id || bookingResult?.booking?._id;
+  const currentBookingStatus =
+    bookingStatus?.booking?.status || bookingResult?.booking?.status;
+  const bookingQueueId = bookingResult?.queue?.id || bookingResult?.queue?._id;
+
+  useEffect(() => {
+    if (!bookingId || initialStatusRequestRef.current === String(bookingId)) return;
+    initialStatusRequestRef.current = String(bookingId);
+    refreshBookingStatus();
+  }, [bookingId, refreshBookingStatus]);
+
+  useEffect(() => {
+    const activeStatuses = ["BOOKED", "WAITING", "CALLED", "SERVING"];
+    const token = sessionStorage.getItem("queueless_token");
+
+    if (!bookingQueueId || !token || !activeStatuses.includes(bookingResult?.booking?.status)) {
+      return undefined;
+    }
+
+    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
+    const socket = io(new URL(apiUrl, window.location.origin).origin, {
+      auth: { token },
+      reconnection: true
+    });
+    customerSocketRef.current = socket;
+
+    const joinBookingQueue = () => {
+      socket.emit("queue:join", String(bookingQueueId), (response) => {
+        if (!response?.success) {
+          setRealtimeConnected(false);
+          setRealtimeMessage(response?.message || "Live updates are unavailable.");
+          return;
+        }
+
+        setRealtimeConnected(true);
+        setRealtimeMessage("");
+        refreshBookingStatus();
+      });
+    };
+
+    const handleDisconnect = () => {
+      setRealtimeConnected(false);
+      setRealtimeMessage("Reconnecting to live updates...");
+    };
+
+    const handleConnectError = () => {
+      setRealtimeConnected(false);
+      setRealtimeMessage("Live updates are reconnecting. You can refresh status manually.");
+    };
+
+    const handleQueueUpdate = (event) => {
+      if (String(event?.queueId) === String(bookingQueueId)) {
+        refreshBookingStatus();
+      }
+    };
+
+    socket.on("connect", joinBookingQueue);
+    socket.on("disconnect", handleDisconnect);
+    socket.on("connect_error", handleConnectError);
+    socket.on("queue:updated", handleQueueUpdate);
+
+    return () => {
+      socket.off("connect", joinBookingQueue);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("connect_error", handleConnectError);
+      socket.off("queue:updated", handleQueueUpdate);
+      socket.disconnect();
+      if (customerSocketRef.current === socket) {
+        customerSocketRef.current = null;
+      }
+    };
+  }, [bookingQueueId, bookingResult?.booking?.id, bookingResult?.booking?.status, refreshBookingStatus]);
+
+  const handleCancelBooking = async () => {
+    const bookingId = bookingResult?.booking?.id || bookingResult?.booking?._id;
+    if (!bookingId || !["BOOKED", "WAITING"].includes(currentBookingStatus) || cancellationLoading) return;
+    if (!window.confirm("Cancel this booking? Your place in the queue will be released.")) return;
+
+    setCancellationLoading(true);
+    setCancellationError("");
+    setCancellationNotice("");
+
+    try {
+      const response = await cancelBooking(bookingId);
+      setBookingResult((current) => current ? {
+        ...current,
+        booking: { ...current.booking, status: response.booking.status }
+      } : current);
+      setBookingStatus((current) => ({
+        ...current,
+        booking: {
+          ...current?.booking,
+          id: bookingId,
+          tokenNumber: bookingResult.booking?.tokenNumber,
+          status: response.booking.status
+        },
+        queue: {
+          ...current?.queue,
+          customersAhead: 0,
+          estimatedWaitMinutes: null
+        }
+      }));
+      setCancellationNotice(response.message || "Booking cancelled successfully.");
+      if (bookingQueueId) customerSocketRef.current?.emit("queue:leave", String(bookingQueueId));
+    } catch (error) {
+      setCancellationError(
+        error.response?.data?.message || "Unable to cancel this booking. Please try again."
+      );
+    } finally {
+      setCancellationLoading(false);
     }
   };
 
@@ -148,7 +293,13 @@ export default function CustomerDashboard() {
         </nav>
 
         <div className="sidebar-bottom">
-          <button className="sidebar-link">
+          <button
+            className={`sidebar-link ${activeTab === "settings" ? "active" : ""}`}
+            onClick={() => {
+              setActiveTab("settings");
+              setMobileMenuOpen(false);
+            }}
+          >
             <Settings size={19} />
             <span>Settings</span>
           </button>
@@ -193,7 +344,7 @@ export default function CustomerDashboard() {
 
           <div className="topbar-breadcrumb">
             Workspace <span>/</span>
-            {navigation.find((item) => item.id === activeTab)?.label}
+            {navigation.find((item) => item.id === activeTab)?.label || (activeTab === "settings" ? "Settings" : "")}
           </div>
 
           <div className="topbar-profile">
@@ -258,7 +409,7 @@ export default function CustomerDashboard() {
                       className="text-action"
                       onClick={() => setActiveTab("businesses")}
                     >
-                      Explore businesses ?
+                      Explore businesses
                     </button>
                   </div>
                 </div>
@@ -317,8 +468,17 @@ export default function CustomerDashboard() {
                     Token Number: <strong>#{bookingResult.booking?.tokenNumber}</strong>
                   </p>
                   <p>
-                    Status: <strong>{bookingStatus?.booking?.status || bookingResult.booking?.status || "BOOKED"}</strong>
+                    Status: <strong>{currentBookingStatus || "BOOKED"}</strong>
                   </p>
+
+                  {["BOOKED", "WAITING", "CALLED", "SERVING"].includes(currentBookingStatus) && (
+                    <p className="customer-live-status" role="status" aria-live="polite">
+                      <Radio size={15} />
+                      {realtimeConnected
+                        ? "Live queue updates connected"
+                        : realtimeMessage || "Connecting to live queue updates..."}
+                    </p>
+                  )}
 
                   {bookingStatus && (
                     <div className="queue-status-details">
@@ -327,9 +487,13 @@ export default function CustomerDashboard() {
                       <p>Customers ahead: {bookingStatus.queue?.customersAhead ?? "--"}</p>
                       <p>
                         Estimated wait: {
-                          bookingStatus.queue?.estimatedWaitMinutes == null
+                          currentBookingStatus === "BOOKED"
                             ? "Available after check-in"
-                            : `${bookingStatus.queue.estimatedWaitMinutes} minutes`
+                            : ["CANCELLED", "COMPLETED", "SKIPPED", "NO_SHOW"].includes(currentBookingStatus)
+                              ? "No longer waiting"
+                              : bookingStatus.queue?.estimatedWaitMinutes == null
+                                ? "Calculating..."
+                                : `${bookingStatus.queue.estimatedWaitMinutes} minutes`
                         }
                       </p>
                     </div>
@@ -337,6 +501,16 @@ export default function CustomerDashboard() {
 
                   {statusError && (
                     <div className="discovery-error">{statusError}</div>
+                  )}
+
+                  {cancellationNotice && (
+                    <p className="booking-cancellation-success" role="status">
+                      {cancellationNotice}
+                    </p>
+                  )}
+
+                  {cancellationError && (
+                    <div className="discovery-error" role="alert">{cancellationError}</div>
                   )}
 
                   <button
@@ -347,7 +521,17 @@ export default function CustomerDashboard() {
                     {statusLoading ? "Refreshing..." : "Refresh Status"}
                   </button>
 
-                  {bookingResult.qrCode && (
+                  {["BOOKED", "WAITING"].includes(currentBookingStatus) && (
+                    <button
+                      className="secondary-action cancel-booking-action"
+                      onClick={handleCancelBooking}
+                      disabled={cancellationLoading || statusLoading}
+                    >
+                      {cancellationLoading ? "Cancelling..." : "Cancel Booking"}
+                    </button>
+                  )}
+
+                  {bookingResult.qrCode && currentBookingStatus !== "CANCELLED" && (
                     <div className="booking-qr">
                       <p>Present this QR code at the business counter for physical check-in.</p>
                       <img
@@ -379,6 +563,36 @@ export default function CustomerDashboard() {
                   </button>
                 </div>
               )}
+            </>
+          )}
+
+          {activeTab === "settings" && (
+            <>
+              <div className="dashboard-heading">
+                <div>
+                  <p className="eyebrow">ACCOUNT</p>
+                  <h1>Settings</h1>
+                  <p>View your QueueLess account information.</p>
+                </div>
+              </div>
+
+              <section className="dashboard-panel customer-settings-panel">
+                <div className="panel-heading">
+                  <h2>Profile information</h2>
+                  <p>Review the information associated with your account.</p>
+                </div>
+                <dl className="customer-settings-details">
+                  <div><dt>Name</dt><dd>{user?.name || "—"}</dd></div>
+                  <div><dt>Email</dt><dd>{user?.email || "—"}</dd></div>
+                  <div><dt>Account type</dt><dd>Customer</dd></div>
+                </dl>
+                <p className="customer-settings-note">
+                  Profile information is read-only.
+                </p>
+                <button className="primary-action" onClick={logout}>
+                  <LogOut size={17} /> Log out
+                </button>
+              </section>
             </>
           )}
         </section>

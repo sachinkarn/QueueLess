@@ -230,6 +230,10 @@
 }
 
 .auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
   width: 100%;
   height: 50px;
   margin-top: 14px;
@@ -722,6 +726,92 @@
   margin-top: 10px;
 }
 
+.secondary-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 11px 17px;
+  border: 1px solid #e2d7d8;
+  border-radius: 9px;
+  color: #a3333b;
+  background: #fff8f8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.secondary-action:hover:not(:disabled) {
+  background: #ffeded;
+}
+
+.secondary-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.customer-live-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #6c6b82;
+  font-size: 12px;
+}
+
+.customer-live-status svg {
+  flex: 0 0 auto;
+  color: #7055df;
+}
+
+.booking-cancellation-success {
+  color: #16844a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.customer-settings-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.customer-settings-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.customer-settings-details > div {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #ececf3;
+  border-radius: 10px;
+  background: #fafaff;
+}
+
+.customer-settings-details dt {
+  margin-bottom: 6px;
+  color: #85869a;
+  font-size: 12px;
+}
+
+.customer-settings-details dd {
+  margin: 0;
+  color: #282840;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.customer-settings-note {
+  margin: 0;
+  color: #85869a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .mobile-menu-button,
 .mobile-close,
 .sidebar-overlay {
@@ -811,7 +901,7 @@
 .business-grid,
 .services-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 17px;
 }
 
@@ -823,9 +913,17 @@
   background: white;
 }
 
+.business-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .business-card-icon {
   color: #7055df;
   margin-bottom: 16px;
+  flex-shrink: 0;
 }
 
 .business-category {
@@ -841,20 +939,32 @@
   font-size: 17px;
 }
 
+.business-card h3 {
+  overflow-wrap: anywhere;
+}
+
 .business-address {
   display: flex;
   align-items: flex-start;
+  min-width: 0;
   gap: 6px;
   color: #85869a;
   font-size: 12px;
   line-height: 1.6;
   margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+
+.business-address svg {
+  flex: 0 0 auto;
 }
 
 .business-select-button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  margin-top: auto;
   background: transparent;
   color: #7055df;
   border: 0;
@@ -995,6 +1105,14 @@
   .topbar-profile > span {
     display: none;
   }
+
+  .customer-settings-details {
+    grid-template-columns: 1fr;
+  }
+
+  .cancel-booking-action {
+    width: 100%;
+  }
 }
 
 
@@ -1112,6 +1230,270 @@
   border-radius: 20px;
   font-size: 13px;
   font-weight: 600;
+}
+
+.business-welcome-actions {
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+}
+
+.business-dashboard-tabs,
+.business-management-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px;
+  border: 1px solid #e9e9f1;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+.business-dashboard-tabs button,
+.business-management-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #69697e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.business-dashboard-tabs button.selected,
+.business-management-tabs button.selected {
+  background: #6254dc;
+  color: #ffffff;
+}
+
+.business-dashboard-tabs button:disabled,
+.business-management-tabs button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.business-management {
+  min-width: 0;
+}
+
+.business-management-tabs {
+  width: fit-content;
+  margin-bottom: 18px;
+}
+
+.business-management-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px;
+}
+
+.management-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.management-section-heading h3 {
+  margin: 6px 0 0;
+  font-size: 18px;
+}
+
+.management-section-heading select {
+  max-width: 48%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #dedeea;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #202039;
+  font: inherit;
+}
+
+.business-profile-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  margin: 0;
+}
+
+.business-profile-details > div {
+  min-width: 0;
+  padding: 13px;
+  border: 1px solid #ececf3;
+  border-radius: 10px;
+  background: #fafaff;
+}
+
+.business-profile-details dt {
+  margin-bottom: 5px;
+  color: #85859a;
+  font-size: 12px;
+}
+
+.business-profile-details dd {
+  margin: 0;
+  color: #282840;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.business-profile-details .business-profile-description {
+  grid-column: 1 / -1;
+}
+
+.business-management-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.business-management-form label {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  color: #4b4b62;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.business-management-form input,
+.business-management-form select,
+.business-management-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #dedeea;
+  border-radius: 9px;
+  outline: none;
+  background: #ffffff;
+  color: #202039;
+  font: inherit;
+  font-weight: 400;
+}
+
+.business-management-form textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.business-management-form input:focus,
+.business-management-form select:focus,
+.business-management-form textarea:focus {
+  border-color: #6254dc;
+  box-shadow: 0 0 0 3px rgba(98, 84, 220, 0.1);
+}
+
+.business-management-form input:disabled,
+.business-management-form textarea:disabled {
+  background: #f4f4f8;
+  cursor: not-allowed;
+}
+
+.form-field-wide {
+  grid-column: 1 / -1;
+}
+
+.business-management-form > button {
+  margin-top: 2px;
+}
+
+.business-management-hint {
+  margin: 0;
+  color: #77778c;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.business-management-notice {
+  margin: 0 0 14px;
+  color: #16844a;
+  font-size: 13px;
+}
+
+.managed-service-list {
+  display: grid;
+  gap: 11px;
+}
+
+.managed-service-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px;
+  border: 1px solid #e9e9f1;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+.managed-service-details {
+  min-width: 0;
+}
+
+.managed-service-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.managed-service-title h4 {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.managed-service-details p {
+  margin: 7px 0;
+  color: #77778c;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.managed-service-details > span {
+  display: inline-block;
+  margin-top: 7px;
+  color: #77778c;
+  font-size: 12px;
+}
+
+.service-status {
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.service-status.active {
+  background: #e7f7ee;
+  color: #16844a;
+}
+
+.service-status.inactive {
+  background: #eeeeF5;
+  color: #69697e;
+}
+
+.managed-service-card .business-secondary-button {
+  flex-shrink: 0;
+  margin-top: 0;
+}
+
+.reload-services-button {
+  margin-top: 16px;
 }
 
 .business-panel {
@@ -1477,6 +1859,66 @@
   .business-welcome {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .business-welcome-actions {
+    width: 100%;
+    justify-items: stretch;
+  }
+
+  .business-dashboard-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .business-dashboard-tabs button {
+    padding: 9px 8px;
+  }
+
+  .business-role {
+    justify-self: start;
+  }
+
+  .business-management-tabs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .business-management-tabs button {
+    padding: 9px 8px;
+  }
+
+  .business-management-grid,
+  .business-management-form,
+  .business-profile-details {
+    grid-template-columns: 1fr;
+  }
+
+  .form-field-wide,
+  .business-profile-details .business-profile-description {
+    grid-column: auto;
+  }
+
+  .management-section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .management-section-heading select {
+    max-width: none;
+    width: 100%;
+  }
+
+  .managed-service-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .managed-service-card .business-secondary-button,
+  .business-management-form > button,
+  .reload-services-button {
+    width: 100%;
   }
 
   .business-panel {

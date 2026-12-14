@@ -3,7 +3,8 @@ const QRCode = require("qrcode");
 
 const {
   createQueueBooking,
-  checkInQueueBooking
+  checkInQueueBooking,
+  cancelQueueBooking
 } = require("../services/queueService");
 
 const {
@@ -131,6 +132,44 @@ const checkInBooking = async (req, res) => {
   }
 };
 
+const cancelBooking = async (req, res) => {
+  const { bookingId } = req.params;
+
+  if (!mongoose.isValidObjectId(bookingId)) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid booking ID"
+    });
+  }
+
+  try {
+    const booking = await cancelQueueBooking({
+      bookingId,
+      customerId: req.user._id
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking cancelled successfully",
+      booking: {
+        id: booking._id,
+        tokenNumber: booking.tokenNumber,
+        status: booking.status
+      }
+    });
+  } catch (error) {
+    const statusCode = error.statusCode || 500;
+    if (statusCode >= 500) {
+      console.error("Cancel booking error:", error.message);
+    }
+
+    return res.status(statusCode).json({
+      success: false,
+      message: statusCode >= 500 ? "Unable to cancel booking" : error.message
+    });
+  }
+};
+
 const staffCheckInBooking = async (req, res) => {
   try {
     const { businessId } = req.params;
@@ -187,5 +226,6 @@ const staffCheckInBooking = async (req, res) => {
 module.exports = {
   createBooking,
   checkInBooking,
+  cancelBooking,
   staffCheckInBooking
 };

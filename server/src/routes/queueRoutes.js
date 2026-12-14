@@ -6,6 +6,7 @@ const { protect, requireRole } = require("../middleware/authMiddleware");
 const {
   createBooking,
   checkInBooking,
+  cancelBooking,
   staffCheckInBooking
 } = require("../controllers/queueController");
 
@@ -20,6 +21,7 @@ const {
 
 router.post("/book", protect, createBooking);
 router.post("/check-in", protect, checkInBooking);
+router.post("/:bookingId/cancel", protect, requireRole("customer"), cancelBooking);
 
 router.post(
   "/staff-check-in/:businessId",

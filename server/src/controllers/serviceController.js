@@ -77,6 +77,53 @@ const createService = async (req, res) => {
   }
 };
 
+const setServiceActive = async (req, res) => {
+  try {
+    const { serviceId } = req.params;
+    const { isActive } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(serviceId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID"
+      });
+    }
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be a boolean"
+      });
+    }
+
+    const businessIds = await Business.find({ owner: req.user._id }).distinct("_id");
+    const service = await Service.findOneAndUpdate(
+      { _id: serviceId, business: { $in: businessIds } },
+      { $set: { isActive } },
+      { returnDocument: "after", runValidators: true }
+    );
+
+    if (!service) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found for a business you own"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Service ${isActive ? "activated" : "deactivated"} successfully`,
+      service
+    });
+  } catch (error) {
+    console.error("Update service status error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update service status"
+    });
+  }
+};
+
 // Publicly list active services for a business
 const getBusinessServices = async (req, res) => {
   try {
@@ -148,6 +195,7 @@ const getMyServices = async (req, res) => {
 
 module.exports = {
   createService,
+  setServiceActive,
   getBusinessServices,
   getMyServices
 };

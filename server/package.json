@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node edge-case-test.js && node duplicate-booking-test.js && node concurrent-booking-test.js && node booking-status-test.js",
+    "test": "node edge-case-test.js && node duplicate-booking-test.js && node concurrent-booking-test.js && node booking-status-test.js && node booking-cancellation-test.js && node queue-realtime-test.js",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

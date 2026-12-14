@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, MapPin, Building2, Stethoscope, Scissors, ArrowRight, LoaderCircle } from "lucide-react";
 import { getBusinesses, getBusinessServices } from "../services/customerService";
 
@@ -12,6 +12,7 @@ export default function BusinessDiscovery({ onSelectService }) {
   const [loading, setLoading] = useState(true);
   const [servicesLoading, setServicesLoading] = useState(false);
   const [error, setError] = useState("");
+  const servicesRequestRef = useRef(0);
 
   useEffect(() => {
     const loadBusinesses = async () => {
@@ -31,6 +32,7 @@ export default function BusinessDiscovery({ onSelectService }) {
   }, []);
 
   const handleBusinessSelect = async (business) => {
+    const requestId = ++servicesRequestRef.current;
     setSelectedBusiness(business);
     setServices([]);
     setError("");
@@ -38,11 +40,17 @@ export default function BusinessDiscovery({ onSelectService }) {
     try {
       setServicesLoading(true);
       const data = await getBusinessServices(business._id || business.id);
-      setServices(data || []);
+      if (requestId === servicesRequestRef.current) {
+        setServices(data || []);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || "Unable to load services.");
+      if (requestId === servicesRequestRef.current) {
+        setError(err.response?.data?.message || "Unable to load services.");
+      }
     } finally {
-      setServicesLoading(false);
+      if (requestId === servicesRequestRef.current) {
+        setServicesLoading(false);
+      }
     }
   };
 
@@ -82,6 +90,7 @@ export default function BusinessDiscovery({ onSelectService }) {
           { label: "All businesses", value: "" },
           { label: "Clinics", value: "clinic" },
           { label: "Salons", value: "salon" },
+          { label: "Restaurants", value: "restaurant" },
         ].map((item) => (
           <button
             key={item.value || "all"}
@@ -120,12 +129,14 @@ export default function BusinessDiscovery({ onSelectService }) {
                   <div className="business-card-icon">
                     {business.category === "clinic" ? (
                       <Stethoscope size={25} />
-                    ) : (
+                    ) : business.category === "salon" ? (
                       <Scissors size={25} />
+                    ) : (
+                      <Building2 size={25} />
                     )}
                   </div>
                   <span className="business-category">
-                    {business.category === "clinic" ? "CLINIC" : "SALON"}
+                    {business.category.toUpperCase()}
                   </span>
                   <h3>{business.name}</h3>
                   <p className="business-address">
@@ -156,8 +167,10 @@ export default function BusinessDiscovery({ onSelectService }) {
             <button
               className="services-close"
               onClick={() => {
+                servicesRequestRef.current += 1;
                 setSelectedBusiness(null);
                 setServices([]);
+                setServicesLoading(false);
               }}
             >
               Close

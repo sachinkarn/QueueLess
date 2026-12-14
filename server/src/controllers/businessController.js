@@ -6,17 +6,28 @@ const createBusiness = async (req, res) => {
   try {
     const { name, category, description, address, city, phone } = req.body;
 
-    if (!name || !category || !address || !city || !phone) {
+    if (
+      typeof name !== "string" ||
+      typeof category !== "string" ||
+      typeof address !== "string" ||
+      typeof city !== "string" ||
+      typeof phone !== "string" ||
+      (description !== undefined && typeof description !== "string") ||
+      !name.trim() ||
+      !address.trim() ||
+      !city.trim() ||
+      !phone.trim()
+    ) {
       return res.status(400).json({
         success: false,
         message: "Please provide all required business details"
       });
     }
 
-    if (!["clinic", "salon"].includes(category)) {
+    if (!["clinic", "salon", "restaurant"].includes(category)) {
       return res.status(400).json({
         success: false,
-        message: "Category must be clinic or salon"
+        message: "Category must be clinic, salon or restaurant"
       });
     }
 
@@ -36,7 +47,14 @@ const createBusiness = async (req, res) => {
       business
     });
   } catch (error) {
-    console.error("Create business error:", error);
+    if (error.name === "ValidationError") {
+      return res.status(400).json({
+        success: false,
+        message: error.message
+      });
+    }
+
+    console.error("Create business error:", error.message);
     return res.status(500).json({
       success: false,
       message: "Unable to create business"
