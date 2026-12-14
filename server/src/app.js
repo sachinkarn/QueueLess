@@ -1,6 +1,7 @@
-﻿const express = require("express");
+const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
+const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
 const businessRoutes = require("./routes/businessRoutes");
@@ -9,7 +10,24 @@ const queueRoutes = require("./routes/queueRoutes");
 
 app.use(helmet());
 
-app.use(cors({ origin: [process.env.CLIENT_URL, "http://localhost:5173", "http://localhost:5174"].filter(Boolean) }));
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  ...(process.env.NODE_ENV !== "production"
+    ? ["http://localhost:5173", "http://localhost:5174"]
+    : [])
+].filter(Boolean);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    const error = new Error("Origin not allowed by CORS");
+    error.status = 403;
+    return callback(error);
+  }
+}));
 
 app.use(express.json());
 
@@ -27,6 +45,9 @@ app.get("/", (req, res) => {
     message: "QueueLess API is running"
   });
 });
+
+app.use(notFound);
+app.use(errorHandler);
 
 module.exports = app;
 

@@ -1,7 +1,7 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Clock, ArrowRight } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/authContextValue";
 
 export default function Login() {
   const { login, user, loading } = useAuth();
@@ -19,7 +19,7 @@ export default function Login() {
   if (!loading && user) {
     return (
       <Navigate
-        to={user.role === "business_owner" ? "/business" : "/dashboard"}
+        to={["business_owner", "staff"].includes(user.role) ? "/business" : "/dashboard"}
         replace
       />
     );
@@ -41,7 +41,7 @@ export default function Login() {
       const loggedInUser = await login(form);
 
       navigate(
-        loggedInUser.role === "business_owner"
+        ["business_owner", "staff"].includes(loggedInUser.role)
           ? "/business"
           : "/dashboard",
         { replace: true }

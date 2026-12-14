@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const mongoose = require("mongoose");
 
 const Queue = require("../models/Queue");
 const Booking = require("../models/Booking");
@@ -54,14 +55,17 @@ const createQueueBooking = async ({ businessId, serviceId, customerId }) => {
         }
       },
       {
-        new: true,
+        returnDocument: "after",
         upsert: true,
         setDefaultsOnInsert: true,
         runValidators: true
       }
     );
   } catch (error) {
-    if (error.code !== 11000) throw error;
+    if (error.code !== 11000) {
+      throw error;
+    }
+
     queue = await Queue.findOne(queueFilter);
   }
 
@@ -69,17 +73,6 @@ const createQueueBooking = async ({ businessId, serviceId, customerId }) => {
     throw new Error("Queue is unavailable");
   }
 
-  const updatedQueue = await Queue.findOneAndUpdate(
-    { _id: queue._id, isActive: true },
-    { $inc: { lastTokenNumber: 1 } },
-    { new: true, runValidators: true }
-  );
-
-  if (!updatedQueue) {
-    throw new Error("Unable to allocate queue token");
-  }
-
-  const tokenNumber = updatedQueue.lastTokenNumber;
   const checkInToken = crypto.randomBytes(32).toString("hex");
 
   const hashedToken = crypto
@@ -87,21 +80,87 @@ const createQueueBooking = async ({ businessId, serviceId, customerId }) => {
     .update(checkInToken)
     .digest("hex");
 
-  const booking = await Booking.create({
-    queue: updatedQueue._id,
-    business: business._id,
-    service: service._id,
-    customer: customerId,
-    tokenNumber,
-    checkInToken: hashedToken,
-    status: "BOOKED"
-  });
+  const session = await mongoose.startSession();
 
-  return {
-    booking,
-    queue: updatedQueue,
-    checkInToken
-  };
+  let result;
+
+  try {
+    await session.withTransaction(async () => {
+      const activeBusiness = await Business.findOne({
+        _id: business._id,
+        isActive: true
+      }).session(session);
+
+      if (!activeBusiness) {
+        throw new Error("Business not found or inactive");
+      }
+
+      const activeService = await Service.findOne({
+        _id: service._id,
+        business: activeBusiness._id,
+        isActive: true
+      }).session(session);
+
+      if (!activeService) {
+        throw new Error("Service not found or inactive for this business");
+      }
+
+      const existingBooking = await Booking.findOne({
+        queue: queue._id,
+        customer: customerId,
+        status: { $in: ["BOOKED", "WAITING", "CALLED", "SERVING"] }
+      }).session(session);
+
+      if (existingBooking) {
+        throw new Error("Customer already has an active booking for this queue");
+      }
+
+      const updatedQueue = await Queue.findOneAndUpdate(
+        {
+          _id: queue._id,
+          isActive: true
+        },
+        {
+          $inc: { lastTokenNumber: 1 }
+        },
+        {
+          returnDocument: "after",
+          runValidators: true,
+          session
+        }
+      );
+
+      if (!updatedQueue) {
+        throw new Error("Unable to allocate queue token");
+      }
+
+      const booking = new Booking({
+        queue: updatedQueue._id,
+        business: activeBusiness._id,
+        service: activeService._id,
+        customer: customerId,
+        tokenNumber: updatedQueue.lastTokenNumber,
+        checkInToken: hashedToken,
+        status: "BOOKED"
+      });
+
+      await booking.save({ session });
+
+      result = {
+        booking,
+        queue: updatedQueue,
+        checkInToken
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!result) {
+    throw new Error("Booking transaction could not be completed");
+  }
+
+  return result;
 };
 
 const checkInQueueBooking = async ({ checkInToken, customerId }) => {
@@ -124,7 +183,7 @@ const checkInQueueBooking = async ({ checkInToken, customerId }) => {
       }
     },
     {
-      new: true,
+      returnDocument: "after",
       runValidators: true
     }
   );

@@ -1,4 +1,4 @@
-﻿const express = require("express");
+const express = require("express");
 const router = express.Router();
 
 const { protect, requireRole } = require("../middleware/authMiddleware");
@@ -40,21 +40,21 @@ router.get("/:bookingId/status", protect, getBookingStatus);
 router.post(
   "/:queueId/call-next",
   protect,
-  requireRole("business_owner"),
+  requireRole("business_owner", "staff"),
   callNext
 );
 
 router.post(
   "/:queueId/start",
   protect,
-  requireRole("business_owner"),
+  requireRole("business_owner", "staff"),
   startServing
 );
 
 router.post(
   "/:queueId/complete",
   protect,
-  requireRole("business_owner"),
+  requireRole("business_owner", "staff"),
   completeService
 );
 

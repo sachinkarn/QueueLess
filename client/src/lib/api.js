@@ -23,6 +23,7 @@ api.interceptors.response.use(
     if (error.response?.status === 401) {
       sessionStorage.removeItem("queueless_token");
       sessionStorage.removeItem("queueless_user");
+      window.dispatchEvent(new Event("queueless:session-expired"));
     }
 
     return Promise.reject(error);

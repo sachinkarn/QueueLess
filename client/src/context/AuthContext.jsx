@@ -1,19 +1,22 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useState,
 } from "react";
 
 import api from "../lib/api";
-
-const AuthContext = createContext(null);
+import { AuthContext } from "./authContextValue";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+    };
+
+    window.addEventListener("queueless:session-expired", handleSessionExpired);
+
     const restoreSession = async () => {
       const token = sessionStorage.getItem("queueless_token");
 
@@ -29,7 +32,7 @@ export function AuthProvider({ children }) {
           "queueless_user",
           JSON.stringify(response.data.user)
         );
-      } catch (error) {
+      } catch {
         sessionStorage.removeItem("queueless_token");
         sessionStorage.removeItem("queueless_user");
         setUser(null);
@@ -39,6 +42,10 @@ export function AuthProvider({ children }) {
     };
 
     restoreSession();
+
+    return () => {
+      window.removeEventListener("queueless:session-expired", handleSessionExpired);
+    };
   }, []);
 
   const saveSession = (data) => {
@@ -84,14 +91,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be used inside AuthProvider");
-  }
-
-  return context;
 }

@@ -18,7 +18,7 @@ const handleQueueAction = async (req, res, action, successMessage) => {
 
     const booking = await action({
       queueId,
-      ownerId: req.user._id
+      user: req.user
     });
 
     return res.status(200).json({

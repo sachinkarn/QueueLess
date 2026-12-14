@@ -1,11 +1,14 @@
-﻿import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LogOut, ScanLine, Building2, CheckCircle, AlertCircle,
   Keyboard, RefreshCw, Users, Clock, Play, Check, PhoneCall
 } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { io } from "socket.io-client";
+import { useAuth } from "../context/authContextValue";
 import api from "../lib/api";
-import QRScanner from "../components/QRScanner";
+import { lazy, Suspense } from "react";
+
+const QRScanner = lazy(() => import("../components/QRScanner"));
 
 export default function BusinessDashboard() {
   const { user, logout } = useAuth();
@@ -20,8 +23,10 @@ export default function BusinessDashboard() {
   const [scannerEnabled, setScannerEnabled] = useState(false);
 
   const [overview, setOverview] = useState(null);
-  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewLoading, setOverviewLoading] = useState(true);
   const [queueActionLoading, setQueueActionLoading] = useState(false);
+  const desiredQueueIdsRef = useRef(new Set());
+  const syncQueueRoomsRef = useRef(null);
 
   const isOwner = user?.role === "business_owner";
 
@@ -50,37 +55,137 @@ export default function BusinessDashboard() {
     loadBusinesses();
   }, [user]);
 
-  const loadOverview = useCallback(async (showLoader = false) => {
+  const fetchOverview = useCallback(async () => {
     if (!selectedBusiness) return;
 
-    if (showLoader) setOverviewLoading(true);
+    const response = await api.get(
+      `/queue/business-overview/${selectedBusiness}`
+    );
+    return response.data;
+  }, [selectedBusiness]);
 
+  const loadOverview = useCallback(async () => {
     try {
-      const response = await api.get(
-        `/queue/business-overview/${selectedBusiness}`
-      );
-      setOverview(response.data);
+      const data = await fetchOverview();
+      if (data) setOverview(data);
     } catch (err) {
       setError(
         err.response?.data?.message ||
         "Unable to load queue information."
       );
     } finally {
-      if (showLoader) setOverviewLoading(false);
+      setOverviewLoading(false);
     }
-  }, [selectedBusiness]);
+  }, [fetchOverview]);
+
+  const loadOverviewRef = useRef(loadOverview);
+
+  useEffect(() => {
+    loadOverviewRef.current = loadOverview;
+  }, [loadOverview]);
+
+  useEffect(() => {
+    const token = sessionStorage.getItem("queueless_token");
+    if (!token) return undefined;
+
+    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1";
+    const socket = io(new URL(apiUrl, window.location.origin).origin, {
+      auth: { token }
+    });
+    const joinedQueueIds = new Set();
+    const joiningQueueIds = new Set();
+
+    const syncQueueRooms = () => {
+      for (const queueId of joinedQueueIds) {
+        if (!desiredQueueIdsRef.current.has(queueId)) {
+          socket.emit("queue:leave", queueId);
+          joinedQueueIds.delete(queueId);
+        }
+      }
+
+      for (const queueId of desiredQueueIdsRef.current) {
+        if (
+          joinedQueueIds.has(queueId) ||
+          joiningQueueIds.has(queueId)
+        ) {
+          continue;
+        }
+
+        joiningQueueIds.add(queueId);
+        socket.emit("queue:join", queueId, (response) => {
+          joiningQueueIds.delete(queueId);
+
+          if (response?.success && desiredQueueIdsRef.current.has(queueId)) {
+            joinedQueueIds.add(queueId);
+          } else if (response?.success) {
+            socket.emit("queue:leave", queueId);
+          } else {
+            console.error(
+              "Unable to join queue updates:",
+              response?.message || "Unknown Socket.IO error"
+            );
+          }
+        });
+      }
+    };
+
+    const handleDisconnect = () => {
+      joinedQueueIds.clear();
+      joiningQueueIds.clear();
+    };
+
+    const handleQueueUpdated = (event) => {
+      if (desiredQueueIdsRef.current.has(String(event?.queueId))) {
+        loadOverviewRef.current();
+      }
+    };
+
+    syncQueueRoomsRef.current = syncQueueRooms;
+    socket.on("connect", syncQueueRooms);
+    socket.on("disconnect", handleDisconnect);
+    socket.on("queue:updated", handleQueueUpdated);
+
+    return () => {
+      socket.off("connect", syncQueueRooms);
+      socket.off("disconnect", handleDisconnect);
+      socket.off("queue:updated", handleQueueUpdated);
+      socket.disconnect();
+      syncQueueRoomsRef.current = null;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const queueIds = overview?.business?._id === selectedBusiness
+      ? overview.queues.map((queue) => String(queue.id))
+      : [];
+
+    desiredQueueIdsRef.current = new Set(queueIds);
+    syncQueueRoomsRef.current?.();
+  }, [overview, selectedBusiness]);
 
   useEffect(() => {
     if (!selectedBusiness) return;
 
-    loadOverview(true);
+    const refreshOverview = () => {
+      fetchOverview()
+        .then((data) => {
+          if (data) setOverview(data);
+        })
+        .catch((err) => {
+          setError(
+            err.response?.data?.message ||
+            "Unable to load queue information."
+          );
+        })
+        .finally(() => setOverviewLoading(false));
+    };
 
-    const interval = setInterval(() => {
-      loadOverview(false);
-    }, 15000);
+    refreshOverview();
+
+    const interval = setInterval(refreshOverview, 15000);
 
     return () => clearInterval(interval);
-  }, [selectedBusiness, loadOverview]);
+  }, [selectedBusiness, fetchOverview]);
 
   const handleCheckIn = useCallback(async (token) => {
     if (!selectedBusiness || checkingIn) return;
@@ -98,7 +203,7 @@ export default function BusinessDashboard() {
 
       setResult(response.data.booking);
       setManualToken("");
-      await loadOverview(false);
+      await loadOverview();
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -136,7 +241,7 @@ export default function BusinessDashboard() {
 
     try {
       await api.post(`/queue/${queueId}/${action}`);
-      await loadOverview(false);
+      await loadOverview();
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -210,6 +315,7 @@ export default function BusinessDashboard() {
                 id="business-select"
                 value={selectedBusiness}
                 onChange={(event) => {
+                  setOverviewLoading(true);
                   setSelectedBusiness(event.target.value);
                   setResult(null);
                   setOverview(null);
@@ -241,7 +347,10 @@ export default function BusinessDashboard() {
                 </div>
                 <button
                   className="business-secondary-button"
-                  onClick={() => loadOverview(true)}
+                  onClick={() => {
+                    setOverviewLoading(true);
+                    loadOverview();
+                  }}
                   disabled={overviewLoading}
                 >
                   <RefreshCw size={16} />
@@ -293,8 +402,10 @@ export default function BusinessDashboard() {
                           <h4>Currently Active</h4>
                           {queue.activeBooking ? (
                             <div className="queue-customer-row">
-                              <strong>Token #{queue.activeBooking.tokenNumber}</strong>
-                              <span>
+                              <strong className="queue-token">
+                                Token #{queue.activeBooking.tokenNumber}
+                              </strong>
+                              <span className="queue-customer-name">
                                 {queue.activeBooking.customer?.name || "Customer"}
                               </span>
                               <span className="queue-status">
@@ -313,8 +424,10 @@ export default function BusinessDashboard() {
                           ) : (
                             queue.waitingBookings.map((booking) => (
                               <div className="queue-customer-row" key={booking._id}>
-                                <strong>Token #{booking.tokenNumber}</strong>
-                                <span>
+                                <strong className="queue-token">
+                                  Token #{booking.tokenNumber}
+                                </strong>
+                                <span className="queue-customer-name">
                                   {booking.customer?.name || "Customer"}
                                 </span>
                                 <span className="queue-status">
@@ -364,7 +477,7 @@ export default function BusinessDashboard() {
               )}
             </section>
 
-            <section className="business-panel scanner-panel">
+            <section className="business-panel checkin-panel scanner-panel">
               <div className="scanner-heading">
                 <div className="scanner-icon"><ScanLine size={23} /></div>
                 <div>
@@ -387,10 +500,12 @@ export default function BusinessDashboard() {
                 </button>
               ) : (
                 <>
-                  <QRScanner
-                    onScan={handleCheckIn}
-                    disabled={checkingIn || !selectedBusiness}
-                  />
+                  <Suspense fallback={<p className="business-processing">Loading QR scanner...</p>}>
+                    <QRScanner
+                      onScan={handleCheckIn}
+                      disabled={checkingIn || !selectedBusiness}
+                    />
+                  </Suspense>
                   <button
                     className="business-secondary-button"
                     onClick={() => setScannerEnabled(false)}
@@ -405,7 +520,7 @@ export default function BusinessDashboard() {
               )}
             </section>
 
-            <section className="business-panel">
+            <section className="business-panel checkin-panel">
               <div className="scanner-heading">
                 <Keyboard size={23} />
                 <div>

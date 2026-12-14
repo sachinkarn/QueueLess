@@ -1,11 +1,11 @@
-﻿import {
+import {
   LayoutDashboard, Search, Ticket, Clock, Settings,
   LogOut, Menu, X
 } from "lucide-react";
-import { useState } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useEffect, useState } from "react";
+import { useAuth } from "../context/authContextValue";
 import BusinessDiscovery from "../components/BusinessDiscovery";
-import { createBooking } from "../services/customerService";
+import { createBooking, getBookingStatus } from "../services/customerService";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, id: "overview" },
@@ -15,11 +15,42 @@ const navigation = [
 
 export default function CustomerDashboard() {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [bookingResult, setBookingResult] = useState(() => {
+    try {
+      const savedUser = JSON.parse(
+        sessionStorage.getItem("queueless_user") || "null"
+      );
+      const customerId = savedUser?.id || savedUser?._id;
+
+      if (!customerId) return null;
+
+      const savedBooking = sessionStorage.getItem(
+        `queueless_booking_${customerId}`
+      );
+
+      return savedBooking ? JSON.parse(savedBooking) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [activeTab, setActiveTab] = useState(
+    () => bookingResult ? "bookings" : "overview"
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [bookingResult, setBookingResult] = useState(null);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [bookingError, setBookingError] = useState("");
+  const [bookingStatus, setBookingStatus] = useState(null);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [statusError, setStatusError] = useState("");
+
+
+  useEffect(() => {
+    const customerId = user?.id || user?._id;
+    if (!customerId || !bookingResult) return;
+
+    const storageKey = `queueless_booking_${customerId}`;
+    sessionStorage.setItem(storageKey, JSON.stringify(bookingResult));
+  }, [user, bookingResult]);
 
   const handleBookService = async (business, service) => {
     if (bookingLoading) return;
@@ -27,12 +58,27 @@ export default function CustomerDashboard() {
     try {
       setBookingLoading(true);
       setBookingError("");
+
+      const customerId = user?.id || user?._id;
+      if (customerId) {
+        sessionStorage.removeItem(`queueless_booking_${customerId}`);
+      }
+
       setBookingResult(null);
+      setBookingStatus(null);
+      setStatusError("");
 
       const result = await createBooking(
         business._id || business.id,
         service._id || service.id
       );
+
+      if (customerId) {
+        sessionStorage.setItem(
+          `queueless_booking_${customerId}`,
+          JSON.stringify(result)
+        );
+      }
 
       setBookingResult(result);
       setActiveTab("bookings");
@@ -42,6 +88,26 @@ export default function CustomerDashboard() {
       );
     } finally {
       setBookingLoading(false);
+    }
+  };
+
+  const refreshBookingStatus = async () => {
+    const bookingId = bookingResult?.booking?.id || bookingResult?.booking?._id;
+
+    if (!bookingId || statusLoading) return;
+
+    try {
+      setStatusLoading(true);
+      setStatusError("");
+
+      const result = await getBookingStatus(bookingId);
+      setBookingStatus(result);
+    } catch (error) {
+      setStatusError(
+        error.response?.data?.message || "Unable to refresh booking status."
+      );
+    } finally {
+      setStatusLoading(false);
     }
   };
 
@@ -192,7 +258,7 @@ export default function CustomerDashboard() {
                       className="text-action"
                       onClick={() => setActiveTab("businesses")}
                     >
-                      Explore businesses →
+                      Explore businesses ?
                     </button>
                   </div>
                 </div>
@@ -250,7 +316,36 @@ export default function CustomerDashboard() {
                   <p>
                     Token Number: <strong>#{bookingResult.booking?.tokenNumber}</strong>
                   </p>
-                  <p>Status: {bookingResult.booking?.status || "BOOKED"}</p>
+                  <p>
+                    Status: <strong>{bookingStatus?.booking?.status || bookingResult.booking?.status || "BOOKED"}</strong>
+                  </p>
+
+                  {bookingStatus && (
+                    <div className="queue-status-details">
+                      <p>Business: {bookingStatus.booking?.business}</p>
+                      <p>Service: {bookingStatus.booking?.service}</p>
+                      <p>Customers ahead: {bookingStatus.queue?.customersAhead ?? "--"}</p>
+                      <p>
+                        Estimated wait: {
+                          bookingStatus.queue?.estimatedWaitMinutes == null
+                            ? "Available after check-in"
+                            : `${bookingStatus.queue.estimatedWaitMinutes} minutes`
+                        }
+                      </p>
+                    </div>
+                  )}
+
+                  {statusError && (
+                    <div className="discovery-error">{statusError}</div>
+                  )}
+
+                  <button
+                    className="primary-action"
+                    onClick={refreshBookingStatus}
+                    disabled={statusLoading}
+                  >
+                    {statusLoading ? "Refreshing..." : "Refresh Status"}
+                  </button>
 
                   {bookingResult.qrCode && (
                     <div className="booking-qr">

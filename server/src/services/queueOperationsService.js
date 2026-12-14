@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Queue = require("../models/Queue");
 const Booking = require("../models/Booking");
 const Business = require("../models/Business");
+const BusinessMember = require("../models/BusinessMember");
 const { getIO } = require("../sockets/socket");
 
 const publishQueueUpdate = (queueId, booking) => {
@@ -23,7 +24,7 @@ const publishQueueUpdate = (queueId, booking) => {
   }
 };
 
-const verifyQueueOwnership = async ({ queueId, ownerId, session }) => {
+const verifyQueueAccess = async ({ queueId, user, session }) => {
   const queue = await Queue.findOne({
     _id: queueId,
     isActive: true
@@ -35,26 +36,44 @@ const verifyQueueOwnership = async ({ queueId, ownerId, session }) => {
 
   const business = await Business.findOne({
     _id: queue.business,
-    owner: ownerId,
     isActive: true
   }).session(session);
 
   if (!business) {
+    throw new Error("Business not found or inactive");
+  }
+
+  if (user.role === "business_owner") {
+    if (!business.owner.equals(user._id)) {
+      throw new Error("You are not authorized to manage this queue");
+    }
+  } else if (user.role === "staff") {
+    const membership = await BusinessMember.findOne({
+      business: business._id,
+      user: user._id,
+      role: "staff",
+      isActive: true
+    }).session(session);
+
+    if (!membership) {
+      throw new Error("You are not authorized to manage this queue");
+    }
+  } else {
     throw new Error("You are not authorized to manage this queue");
   }
 
   return queue;
 };
 
-const callNextCustomer = async ({ queueId, ownerId }) => {
+const callNextCustomer = async ({ queueId, user }) => {
   const session = await mongoose.startSession();
   let calledBooking = null;
 
   try {
     await session.withTransaction(async () => {
-      const queue = await verifyQueueOwnership({
+      const queue = await verifyQueueAccess({
         queueId,
-        ownerId,
+        user,
         session
       });
 
@@ -84,7 +103,7 @@ const callNextCustomer = async ({ queueId, ownerId }) => {
           $set: { activeBooking: nextBooking._id }
         },
         {
-          new: true,
+          returnDocument: "after",
           session
         }
       );
@@ -106,7 +125,7 @@ const callNextCustomer = async ({ queueId, ownerId }) => {
           }
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
           session
         }
@@ -124,15 +143,15 @@ const callNextCustomer = async ({ queueId, ownerId }) => {
   }
 };
 
-const startServingCustomer = async ({ queueId, ownerId }) => {
+const startServingCustomer = async ({ queueId, user }) => {
   const session = await mongoose.startSession();
   let servingBooking = null;
 
   try {
     await session.withTransaction(async () => {
-      const queue = await verifyQueueOwnership({
+      const queue = await verifyQueueAccess({
         queueId,
-        ownerId,
+        user,
         session
       });
 
@@ -153,7 +172,7 @@ const startServingCustomer = async ({ queueId, ownerId }) => {
           }
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
           session
         }
@@ -171,15 +190,15 @@ const startServingCustomer = async ({ queueId, ownerId }) => {
   }
 };
 
-const completeServingCustomer = async ({ queueId, ownerId }) => {
+const completeServingCustomer = async ({ queueId, user }) => {
   const session = await mongoose.startSession();
   let completedBooking = null;
 
   try {
     await session.withTransaction(async () => {
-      const queue = await verifyQueueOwnership({
+      const queue = await verifyQueueAccess({
         queueId,
-        ownerId,
+        user,
         session
       });
 
@@ -200,7 +219,7 @@ const completeServingCustomer = async ({ queueId, ownerId }) => {
           }
         },
         {
-          new: true,
+          returnDocument: "after",
           runValidators: true,
           session
         }
@@ -219,7 +238,7 @@ const completeServingCustomer = async ({ queueId, ownerId }) => {
           $set: { activeBooking: null }
         },
         {
-          new: true,
+          returnDocument: "after",
           session
         }
       );
