@@ -1,216 +1,227 @@
-﻿# QueueLess — Virtual Queue & Smart Waiting Management
+# QueueLess — Virtual Queue & Smart Waiting Management
 
-QueueLess is a MERN-based virtual queue management platform. Customers can discover businesses, book services, check in using QR codes, and track queue status. Business owners and authorized staff can manage queues.
+QueueLess is a MERN-stack application that helps customers discover local businesses, view services, book a place in a queue, receive a token and follow the service workflow. Business owners can manage their business profile and services, while authorized staff can operate queues.
 
-## Features
+> **Project status:** Active development. This README describes the code currently published on the `main` branch. Check the repository history for the latest implementation changes.
 
-### Customer
-- Registration and login.
-- Discover businesses and services.
-- Book services and receive queue tokens.
-- QR-based check-in.
-- Track booking status and estimated waiting time.
+## Core Features
 
-### Business Owner and Staff
-- Role-based business dashboard.
-- View waiting customers.
-- Verify QR check-ins.
-- Call the next eligible customer.
-- Start and complete service.
-- Receive real-time updates through Socket.IO.
+### Customers
+- Register and sign in.
+- Discover active businesses and browse their services.
+- Book a service and receive a queue token with QR information.
+- View booking status and estimated waiting time.
+- Check in using the QR workflow supported by the application.
 
-### Security
-- JWT authentication and bcrypt password hashing.
-- Role-based authorization.
-- Login rate limiting.
-- Centralized error handling.
-- Environment-based CORS.
+### Business Owners
+- Register a business-owner account.
+- Create and view business profiles.
+- Add services and activate or deactivate them.
+- Access separate business-management and queue-management views.
+
+### Staff
+- Access assigned business queue operations.
+- Check in customers and use queue lifecycle actions permitted by their role.
+- Receive queue updates through the application's Socket.IO infrastructure.
+
+### Engineering and Security
+- JWT-based authentication and bcrypt password hashing.
+- Role-based access control for customers, owners and staff.
+- Request validation and centralized error handling.
+- Login rate limiting, Helmet and configurable CORS.
 - Duplicate active-booking prevention.
 - Atomic queue-token allocation.
-- Protected Socket.IO rooms.
+- Protected Socket.IO queue rooms.
 
 ## Technology Stack
 
-| Component | Technology |
+| Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite |
 | Backend | Node.js, Express 5 |
 | Database | MongoDB, Mongoose |
 | Authentication | JWT, bcryptjs |
-| Real-time | Socket.IO |
-| QR | html5-qrcode, qrcode, jsqr |
-| HTTP | Axios |
+| Real-time communication | Socket.IO |
+| QR code | html5-qrcode, qrcode, jsqr |
+| HTTP client | Axios |
 | Validation | Zod |
 | Security | Helmet, CORS, express-rate-limit |
 
-
 ## Architecture
 
-QueueLess follows a modular monolithic architecture.
+QueueLess uses a modular monolithic architecture.
 
-### Main Backend Modules
-- controllers: Handle API requests.
-- middleware: Authentication, authorization and error handling.
-- models: MongoDB data models.
-- routes: API endpoint definitions.
-- services: Queue and booking business logic.
-- sockets: Real-time queue communication.
+```text
+QueueLess/
+├── client/                 # React + Vite frontend
+│   └── src/
+│       ├── components/     # Reusable UI components
+│       ├── context/        # Authentication context
+│       ├── pages/          # Customer, owner and staff views
+│       └── services/       # Frontend API services
+├── server/                 # Express backend
+│   └── src/
+│       ├── config/         # Database configuration
+│       ├── controllers/    # HTTP request handlers
+│       ├── middleware/     # Authentication and error handling
+│       ├── models/         # Mongoose models
+│       ├── routes/         # API routes
+│       ├── services/       # Queue and booking logic
+│       ├── sockets/        # Socket.IO setup
+│       └── utils/          # Shared utilities
+└── README.md
+```
 
-### Request Flow
-1. React sends requests to the Express API.
-2. Middleware verifies authentication and permissions.
-3. Controllers invoke application services.
-4. Services interact with MongoDB through Mongoose.
-5. Socket.IO broadcasts queue updates.
-
+### Request flow
+1. The React client sends a request to the Express API.
+2. Middleware validates the user's identity and permissions.
+3. Controllers call the relevant business or queue services.
+4. Services read or update MongoDB through Mongoose models.
+5. Socket.IO communicates queue events to authorized connected clients.
 
 ## Getting Started
 
 ### Prerequisites
 - Node.js and npm
-- MongoDB or MongoDB Atlas
+- MongoDB local instance or MongoDB Atlas database
 - Git
 
-### Clone Repository
+### 1. Clone the repository
+
+```bash
 git clone https://github.com/sachinkarn/QueueLess.git
 cd QueueLess
+```
 
-### Backend Setup
+### 2. Configure and start the backend
+
+```bash
 cd server
 npm install
-Copy-Item .env.example .env
+```
 
-Configure server/.env with PORT, CLIENT_URL, MONGODB_URI and JWT_SECRET.
-Never commit environment files or expose credentials.
+Create a local `.env` file using `.env.example` as a reference. Configure at least the values required by the server, including:
+- `PORT`
+- `CLIENT_URL`
+- `MONGODB_URI`
+- `JWT_SECRET`
 
-### Frontend Setup
-Open another terminal in the project root:
+Do not commit `.env` files or publish credentials.
+
+Start the backend:
+
+```bash
+npm run dev
+```
+
+### 3. Configure and start the frontend
+
+Open a second terminal:
+
+```bash
 cd client
 npm install
+```
 
-Create client/.env with:
+Create `client/.env` and set the API base URL:
+
+```env
 VITE_API_URL=http://localhost:5000/api/v1
+```
 
-### Start Backend
-From the server directory:
-npm run dev
+Start the frontend:
 
-### Start Frontend
-From the client directory:
+```bash
 npm run dev
+```
 
 Open the local URL printed by Vite.
 
-## API Documentation
+## API Overview
 
-All endpoints use the /api/v1 prefix.
+API routes use the `/api/v1` prefix.
 
-### Authentication
-| Method | Endpoint | Purpose |
+| Area | Example endpoints | Purpose |
 |---|---|---|
-| POST | /auth/register | Customer registration |
-| POST | /auth/register-business-owner | Business owner registration |
-| POST | /auth/login | Login |
-| GET | /auth/me | Current authenticated user |
+| Authentication | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` | Customer and session authentication |
+| Business owners | `POST /auth/register-business-owner` | Business-owner registration |
+| Businesses | `GET /businesses`, `GET /businesses/my`, `POST /businesses` | Discovery and owner business management |
+| Services | `GET /services/:businessId`, `GET /services/my`, `POST /services` | Public service discovery and owner service management |
+| Queue | `POST /queue/book`, `GET /queue/:bookingId/status` | Booking and status |
+| Queue operations | `POST /queue/:queueId/call-next`, `/start`, `/complete` | Staff queue lifecycle actions |
 
-### Businesses
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /businesses | Discover businesses |
-| GET | /businesses/my | Owner businesses |
-| GET | /businesses/my/assigned | Staff assignments |
-| POST | /businesses | Create business |
-| POST | /businesses/:businessId/staff | Add staff |
-
-### Services
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /services | Create service |
-| GET | /services/my | Owner services |
-| GET | /services/:businessId | Business services |
-
-### Queue and Booking
-| Method | Endpoint | Purpose |
-|---|---|---|
-| POST | /queue/book | Create booking |
-| POST | /queue/check-in | Customer check-in |
-| POST | /queue/staff-check-in/:businessId | Staff check-in |
-| GET | /queue/business-overview/:businessId | Queue overview |
-| GET | /queue/:bookingId/status | Booking status |
-| POST | /queue/:queueId/call-next | Call next customer |
-| POST | /queue/:queueId/start | Start service |
-| POST | /queue/:queueId/complete | Complete service |
-
-Protected endpoints require authentication and appropriate permissions.
+Protected endpoints require a valid access token and the appropriate role or business permission. Refer to the route files for the full endpoint contract.
 
 ## Queue Lifecycle
 
-BOOKED -> WAITING -> CALLED -> SERVING -> COMPLETED
+The main service lifecycle is:
 
-Other supported states: SKIPPED, NO_SHOW and CANCELLED.
+```text
+BOOKED → WAITING → CALLED → SERVING → COMPLETED
+```
 
-Waiting-time estimates use eligible customers ahead and the configured average service duration.
+Other supported booking states include `SKIPPED`, `NO_SHOW` and `CANCELLED` where implemented by the current branch.
 
-## Testing and Verification
+## Testing
 
-Run backend tests from the server directory:
+Run the backend test suite:
+
+```bash
+cd server
 npm test
+```
 
-The configured test command runs four suites:
-- edge-case-test.js
-- duplicate-booking-test.js
-- concurrent-booking-test.js
-- booking-status-test.js
+The test script currently published on `main` runs these suites:
 
-### Verified Results
-| Test suite | Result |
-|---|---:|
-| Edge cases | 10/10 passed |
-| Duplicate bookings | 4/4 passed |
-| Concurrent bookings | 4/4 passed |
-| Booking status | 9/9 passed |
-| Total | 27/27 passed |
+- `edge-case-test.js`
+- `duplicate-booking-test.js`
+- `concurrent-booking-test.js`
+- `booking-status-test.js`
 
-Additional integration checks covered authentication, authorization, QR check-in, queue operations and Socket.IO communication.
+The previously recorded result for this published test script was **27/27 checks passed**. Additional API and Socket.IO integration checks were also reported during development. Run the commands below locally to verify the current checkout rather than relying only on historical results:
 
-Frontend linting and production build checks also passed during development.
+```bash
+cd client
+npm run lint
+npm run build
+```
 
 ## AI-Assisted Development — Code0
 
-Code0 was used as an AI development assistant during QueueLess development.
+The assessment requested use of the Code0 VS Code extension. The repository contains a Code0 task record at `.code0/tasks/6b1de10ad7eb80308e123ad9.md`.
 
-### Recorded Code0 Task
+### Recorded Code0 activity
+**Task: Staff Socket.IO queue-room authorization**
 
-Analyze and propose a safe implementation allowing authorized QueueLess staff members to join assigned Socket.IO queue rooms.
+- Code0 was used to plan a safe way for assigned staff members to join authorized Socket.IO queue rooms.
+- The recorded task marks server room authorization and staff-dashboard subscription as completed.
+- The recorded plan's final verification checkbox was not marked complete in that task record.
+- Separate Socket.IO integration checks were subsequently reported during project development.
 
-The recorded plan included:
-- Implement server room authorization.
-- Subscribe the staff dashboard to queue updates.
-- Verify authorization and real-time behavior.
+This is the Code0 activity currently documented in the repository. Add other Code0 activities only when supported by your actual Code0 task history, and describe what you personally inspected or tested. Do not attribute work performed with other AI tools to Code0.
 
-The first two tasks were marked completed in the Code0 record. The verification task was initially unchecked. Separate Socket.IO integration testing was subsequently performed, with 10/10 checks passing.
+## Known Limitations and Verification Notes
 
-AI-generated suggestions and changes were reviewed and independently tested.
+- The published repository's test script contains four backend suites; newer local test suites must be pushed before their results can be represented as part of the public repository.
+- Physical-device QR camera behavior should be tested on the target browsers and devices.
+- Frontend linting and a successful production build do not replace full browser-based end-to-end testing.
+- Production deployment, environment configuration, monitoring and HTTPS setup require separate verification.
+- Features or fixes present only in a local working tree are not available to reviewers until committed and pushed.
 
-## Current Limitations
+## Screenshots and Demonstration
 
-- Customer booking persistence currently uses browser session storage rather than complete server-side booking history.
-- Booking-status refresh is manual.
-- QR camera behavior still requires verification on supported physical devices.
-- Production deployment requires separate configuration and testing.
+Add genuine screenshots captured from the running application before submission. Recommended captures:
+1. Customer business discovery and service selection.
+2. Customer booking confirmation and token/QR view.
+3. Customer queue status.
+4. Business owner business/service management.
+5. Staff queue dashboard.
 
-## Future Improvements
-
-- Persistent customer booking history.
-- Automatic booking-status updates.
-- Push notifications.
-- Business analytics.
-- Production deployment and monitoring.
-- Additional automated frontend and end-to-end tests.
+If you publish a demo video or hosted application, add its URL here. Do not add placeholder or non-working links.
 
 ## Repository
 
-GitHub: https://github.com/sachinkarn/QueueLess
+- GitHub: https://github.com/sachinkarn/QueueLess
 
 ---
 
